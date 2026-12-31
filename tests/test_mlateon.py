@@ -83,3 +83,32 @@ def test_refuses_mismatched_embeddings(tmp_path):
     (model / "source.json").write_text(json.dumps({"revision": "r2"}))
     with pytest.raises(RuntimeError, match="one checkpoint"):
         MLateOn(["a", "b"], embeddings_dir=emb, model_dir=model)
+
+
+def test_load_tokenizer_turns_padding_and_truncation_off(tmp_path):
+    """A tokenizer.json that pads to 8 and truncates to 4, as loaded for queries: neither applies.
+    Runs on whichever tokenizers is installed; 0.23.x and 1.x have different APIs for this."""
+    from mtg_search.mlateon import load_tokenizer
+
+    vocab = {"<bos>": 0, "<eos>": 1, "<unk>": 2, "<pad>": 3, "[Q]": 4, "draw": 5, "a": 6, "card": 7}
+    (tmp_path / "tokenizer.json").write_text(json.dumps({
+        "version": "1.0",
+        "truncation": {"direction": "Right", "max_length": 4, "strategy": "LongestFirst", "stride": 0},
+        "padding": {"strategy": {"Fixed": 8}, "direction": "Right", "pad_to_multiple_of": None,
+                    "pad_id": 3, "pad_type_id": 0, "pad_token": "<pad>"},
+        "added_tokens": [],
+        "normalizer": None,
+        "pre_tokenizer": {"type": "WhitespaceSplit"},
+        "post_processor": {
+            "type": "TemplateProcessing",
+            "single": [{"SpecialToken": {"id": "<bos>", "type_id": 0}}, {"Sequence": {"id": "A", "type_id": 0}},
+                       {"SpecialToken": {"id": "<eos>", "type_id": 0}}],
+            "pair": [{"Sequence": {"id": "A", "type_id": 0}}, {"Sequence": {"id": "B", "type_id": 1}}],
+            "special_tokens": {t: {"id": t, "ids": [vocab[t]], "tokens": [t]} for t in ("<bos>", "<eos>")},
+        },
+        "decoder": None,
+        "model": {"type": "WordLevel", "vocab": vocab, "unk_token": "<unk>"},
+    }))
+    tok = load_tokenizer(tmp_path)
+    assert tok.encode("[Q] draw").ids == [0, 4, 5, 1]  # not padded to 8
+    assert tok.encode("[Q] draw a card card card").ids == [0, 4, 5, 6, 7, 7, 7, 1]  # not cut to 4

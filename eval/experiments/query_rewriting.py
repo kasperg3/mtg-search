@@ -104,12 +104,10 @@ def run_system(name, queries, rw, masks, refresh, tag="") -> dict:
 
 
 def token_stats(queries, rw) -> dict:
-    from tokenizers import Tokenizer
-
     from mtg_search import config
-    from mtg_search.mlateon import MODEL_SUBDIR
+    from mtg_search.mlateon import MODEL_SUBDIR, load_tokenizer
 
-    tok = Tokenizer.from_file(str(config.INDEX_DIR / MODEL_SUBDIR / "tokenizer.json"))  # the search engine's own tokenizer
+    tok = load_tokenizer(config.INDEX_DIR / MODEL_SUBDIR)  # the search engine's own tokenizer
     out = {}
     for f in ["orig", "oracle", "hyde", "multi"]:
         lens = []

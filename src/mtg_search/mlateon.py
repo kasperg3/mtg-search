@@ -58,11 +58,28 @@ def check_alignment(meta: dict, oracle_ids, where: str = "embeddings") -> None:
                            "re-encode or use the matching cards.parquet")
 
 
+def load_tokenizer(model_dir: str | Path):
+    """The query tokenizer with padding and truncation off: ``.encode(text).ids`` are the model's input ids.
+
+    tokenizers 1.0 split ``Tokenizer`` in two: the settings are attributes of the editable ``Tokenizer``, and
+    ``compile()`` returns the object that encodes. In 0.x one object did both (``no_padding()``,
+    ``no_truncation()``, ``encode()``). Both produce the same ids."""
+    from tokenizers import Tokenizer
+
+    tok = Tokenizer.from_file(str(Path(model_dir) / "tokenizer.json"))
+    if hasattr(tok, "compile"):  # tokenizers >= 1
+        tok.padding = None
+        tok.truncation = None
+        return tok.compile()
+    tok.no_padding()
+    tok.no_truncation()
+    return tok
+
+
 class MLateOn:
     def __init__(self, oracle_ids: list[str], *, embeddings_dir: str | Path, model_dir: str | Path,
                  threads: int | None = None):
         import onnxruntime as ort
-        from tokenizers import Tokenizer
 
         t0 = time.perf_counter()
         embeddings_dir, model_dir = Path(embeddings_dir), Path(model_dir)
@@ -87,9 +104,7 @@ class MLateOn:
         so.intra_op_num_threads = threads
         so.inter_op_num_threads = 1
         self.session = ort.InferenceSession(str(model_dir / "model.onnx"), so, providers=["CPUExecutionProvider"])
-        self.tokenizer = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
-        self.tokenizer.no_padding()
-        self.tokenizer.no_truncation()
+        self.tokenizer = load_tokenizer(model_dir)
         self._init_scoring(threads)
         log.info("mLateOn: %d cards, %d token vectors, loaded in %.1fs", self.n, len(self.tokens), time.perf_counter() - t0)
 
