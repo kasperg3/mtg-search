@@ -27,7 +27,7 @@ dependencies = [
     "mcp>=2.3,<3",
     # mLateOn query encoder (fp32 ONNX) for search (mlateon.py)
     "onnxruntime>=1.30",
-    "tokenizers>=0.23",
+    "tokenizers>=0.23,<2",  # 0.23.x and 1.x both work (mlateon.load_tokenizer)
 ]
 
 [project.urls]
